@@ -55,6 +55,7 @@
         <thead class="table-dark">
             <tr>
                 <th class="text-start ps-3">Personel</th>
+                <th>Kayıtlı Maaş</th>
                 <th>Çalışma</th>
                 <th>Hakediş (Net)</th>
                 <th>Mesai (Saat)</th>
@@ -70,7 +71,15 @@
             <tr>
                 <td class="text-start ps-3 text-nowrap">
                     <span class="fw-bold text-dark">{{ satir.personel.ad }} {{ satir.personel.soyad }}</span>
-                    <span class="text-muted small ms-1">- {{ satir.personel.get_calisma_tipi_display }}</span>
+                    <span class="text-muted small d-block">{{ satir.personel.get_calisma_tipi_display }}</span>
+                </td>
+
+                <td class="fw-bold text-muted">
+                    {% if satir.durum == 'kesinlesmis' %}
+                        {{ satir.brut_maas|stringformat:".2f" }} TL
+                    {% else %}
+                        {{ satir.personel.maas_tutari|stringformat:".2f" }} TL
+                    {% endif %}
                 </td>
 
                 <td>

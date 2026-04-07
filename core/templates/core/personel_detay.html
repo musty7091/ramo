@@ -149,13 +149,16 @@
                             
                             <td class="text-muted small">{{ h.aciklama|default:"-" }}</td>
                             
-                            <td class="text-end">
-                                <a href="{% url 'finansal_hareket_duzenle' h.id %}" class="btn btn-sm btn-outline-primary">
-                                    <i class="fas fa-edit"></i> Düzenle
-                                </a>
-                                <a href="{% url 'finansal_hareket_sil' h.id %}" class="btn btn-sm btn-outline-danger" onclick="return confirm('Bu işlemi silmek istediğinize emin misiniz?')">
-                                    <i class="fas fa-trash"></i> Sil
-                                </a>
+                            <td class="text-end text-nowrap">
+                                <div class="d-inline-flex gap-1">
+                                    <a href="{% url 'finansal_hareket_duzenle' h.id %}" class="btn btn-sm btn-outline-primary px-3">
+                                        ✏️ Düzenle
+                                    </a>
+                                    <a href="{% url 'finansal_hareket_sil' h.id %}" class="btn btn-sm btn-outline-danger px-3" 
+                                    onclick="return confirm('Bu işlemi silmek istediğinize emin misiniz?')">
+                                        🗑️ Sil
+                                    </a>
+                                </div>
                             </td>
                         </tr>
                         {% empty %}
