@@ -27,7 +27,7 @@ def maas_hesapla(
     - gunluk_ucret (yevmiye sistemi varsa)
     - geldigi_gun
     - gelmedigi_gun
-    - izin_gun
+    - izin_gun (Haftalık İzinler Buraya Sayılır)
     - mesai_saat
     - saatlik_ucret
     - prim
@@ -48,10 +48,14 @@ def maas_hesapla(
     else:
         raise ValueError("Maaş veya günlük ücret girilmeli")
 
-    # 🔹 Ana hakediş (sadece çalışılan gün)
-    ana_hakedis = Decimal(geldigi_gun) * gunluk
+    # 🔹 Ana hakediş (Haftalık izinler dahil hesaplama)
+    # Personel 6 gün çalışıp 1 gün haftalık izin kullanıyorsa, 
+    # izin günü de hakedişine eklenir ki maaşı eksilmesin.
+    toplam_hakedis_gunu = Decimal(geldigi_gun) + Decimal(izin_gun)
+    ana_hakedis = toplam_hakedis_gunu * gunluk
 
     # 🔹 Devamsızlık kesinti
+    # Sadece personelin gelmediği (devamsızlık yaptığı) günler kesilir.
     kesinti = Decimal(gelmedigi_gun) * gunluk
 
     # 🔹 Mesai
