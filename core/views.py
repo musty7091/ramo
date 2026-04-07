@@ -273,6 +273,47 @@ def finansal_hareket_sil(request, islem_id):
     return redirect('personel_detay', personel_id=personel.id)
 
 @login_required
+def finansal_hareket_duzenle(request, islem_id):
+    """
+    Girilen bir finansal hareketi (avans, prim vb.) günceller.
+    """
+    islem = get_object_or_404(FinansalHareket, id=islem_id)
+    personel = islem.personel
+    
+    # Güvenlik: Eğer o aya ait bordro kesinleşmişse düzenlemeye izin verme
+    if MaasBordrosu.objects.filter(
+        personel=personel, 
+        donem__year=islem.tarih.year, 
+        donem__month=islem.tarih.month
+    ).exists():
+        messages.error(request, "⛔ Bu dönemin bordrosu kesildiği için işlem üzerinde değişiklik yapılamaz!")
+        return redirect('personel_detay', personel_id=personel.id)
+
+    if request.method == 'POST':
+        eski_tutar = islem.tutar
+        eski_tip = islem.get_islem_tipi_display()
+        
+        form = FinansalIslemForm(request.POST, instance=islem)
+        if form.is_valid():
+            islem = form.save()
+            
+            # Log kaydı oluştur
+            _log_kaydet(request, 'guncelleme', 'Finansal Hareket', 
+                       f"{eski_tip} ({eski_tutar} TL) -> {islem.get_islem_tipi_display()} ({islem.tutar} TL) olarak güncellendi.", 
+                       personel)
+            
+            messages.success(request, 'İşlem başarıyla güncellendi.')
+            return redirect('personel_detay', personel_id=personel.id)
+    else:
+        form = FinansalIslemForm(instance=islem)
+    
+    return render(request, 'core/finansal_hareket_form.html', {
+        'form': form,
+        'islem': islem,
+        'personel': personel
+    })
+
+@login_required
 def yoklama_al(request):
     secilen_tarih_str = request.GET.get('tarih')
     if secilen_tarih_str:
@@ -620,6 +661,7 @@ def personel_pusula(request, personel_id):
     bordro = MaasBordrosu.objects.filter(personel=personel, donem__year=yil, donem__month=ay).first()
     
     if bordro:
+        # Bordrodan okuma (Burada snapshot verileri kullanılır)
         calistigi_gun = bordro.calistigi_gun
         gelmedigi_gun = bordro.gelmedigi_gun
         toplam_mesai = bordro.mesai_saati
@@ -640,10 +682,11 @@ def personel_pusula(request, personel_id):
         kesintiler_listesi = tum_hareketler.exclude(islem_tipi='prim')
         taksitler = TaksitliAvans.objects.filter(personel=personel, tamamlandi=False)
         taksit_kesintisi = 0
+        fiili_gun = calistigi_gun # Bordro snapshot olduğu için detay ayrımı saklanmaz
 
     else:
-        # Canlı Hesaplamada haftalık izinleri dahil ediyoruz
-        calistigi_gun_fiili = Puantaj.objects.filter(
+        # --- CANLI HESAPLAMA (Sektörel İzin Sistemi Uyumu) ---
+        fiili_gun = Puantaj.objects.filter(
             personel=personel,
             tarih__year=yil,
             tarih__month=ay,
@@ -657,7 +700,8 @@ def personel_pusula(request, personel_id):
             durum='haftalik_izin'
         ).count()
 
-        calistigi_gun = calistigi_gun_fiili + haftalik_izin_gun
+        # Toplam hakediş gün sayısı
+        calistigi_gun = fiili_gun + haftalik_izin_gun
 
         gelmedigi_gun = Puantaj.objects.filter(
             personel=personel,
@@ -666,6 +710,7 @@ def personel_pusula(request, personel_id):
             durum='gelmedi'
         ).count()
         
+        # Mesai (Models.py içindeki yeni mantıkla hafta tatili çalışmaları direkt artı mesai yansır)
         toplam_mesai = Puantaj.objects.filter(personel=personel, tarih__year=yil, tarih__month=ay).aggregate(Sum('hesaplanan_mesai_saati'))['hesaplanan_mesai_saati__sum'] or 0
 
         tum_hareketler = FinansalHareket.objects.filter(personel=personel, tarih__year=yil, tarih__month=ay).order_by('tarih')
@@ -686,7 +731,7 @@ def personel_pusula(request, personel_id):
             ay=ay,
             maas_tutari=maas_param,
             gunluk_ucret=gunluk_param,
-            geldigi_gun=calistigi_gun_fiili,
+            geldigi_gun=fiili_gun,
             gelmedigi_gun=gelmedigi_gun,
             izin_gun=haftalik_izin_gun,
             mesai_saat=toplam_mesai,
@@ -705,6 +750,8 @@ def personel_pusula(request, personel_id):
         'yil': yil,
         'ay_adi': calendar.month_name[ay],
         'calistigi_gun': calistigi_gun,
+        'fiili_gun': fiili_gun,
+        'haftalik_izin_gun': haftalik_izin_gun if 'haftalik_izin_gun' in locals() else 0,
         'gelmedigi_gun': gelmedigi_gun,
         'ana_hakedis': ana_hakedis,
         'toplam_mesai': toplam_mesai,

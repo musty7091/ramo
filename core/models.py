@@ -1,7 +1,7 @@
 from django.db import models
 from django.utils import timezone
-from django.contrib.auth.models import User  # <-- EKLENDİ
-from datetime import timedelta, datetime       # <-- EKLENDİ (Puantaj hesabı için gerekli)
+from django.contrib.auth.models import User
+from datetime import timedelta, datetime
 import math
 from decimal import Decimal
 
@@ -92,8 +92,6 @@ class FinansalHareket(models.Model):
         return f"{self.personel} - {self.get_islem_tipi_display()} - {self.tutar}"
 
 
-# SADELEŞTİRİLMİŞ DURUM ALANI
-
 class Puantaj(models.Model):
     DURUMLAR = (
         ('geldi', 'Geldi'),
@@ -131,7 +129,8 @@ class Puantaj(models.Model):
 
         self.hesaplanan_mesai_saati = 0
 
-        if self.durum == 'geldi' and self.giris_saati and self.cikis_saati:
+        # Geldi veya Haftalık İzin gününde giriş-çıkış varsa mesai hesapla
+        if self.durum in ['geldi', 'haftalik_izin'] and self.giris_saati and self.cikis_saati:
             giris = datetime.combine(self.tarih, self.giris_saati)
             cikis = datetime.combine(self.tarih, self.cikis_saati)
 
@@ -141,8 +140,14 @@ class Puantaj(models.Model):
             calisilan_sure = cikis - giris
             calisilan_saat = Decimal(calisilan_sure.total_seconds()) / Decimal(3600)
 
-            standart_saat = Decimal(self.personel.gunluk_calisma_saati)
-            fark_saat = calisilan_saat - standart_saat
+            # DEĞİŞKEN İZİN SİSTEMİ DÜZENLEMESİ:
+            # Eğer durum 'haftalik_izin' ise: Dinlenme günü olduğu için tüm saatler mesai sayılır.
+            if self.durum == 'haftalik_izin':
+                fark_saat = calisilan_saat 
+            else:
+                # Normal 'geldi' günü ise belirlenen çalışma saatinden sonrası mesaidir.
+                standart_saat = Decimal(self.personel.gunluk_calisma_saati)
+                fark_saat = calisilan_saat - standart_saat
 
             is_negative = fark_saat < 0
             abs_fark = abs(fark_saat)
@@ -194,12 +199,12 @@ class MaasBordrosu(models.Model):
     class Meta:
         verbose_name = "Maaş Bordrosu (Kesinleşmiş)"
         verbose_name_plural = "Maaş Bordroları"
-        unique_together = ('personel', 'donem') # Bir personelin o aya ait sadece 1 bordrosu olabilir.
+        unique_together = ('personel', 'donem')
 
     def __str__(self):
         return f"{self.personel.ad} - {self.donem.strftime('%B %Y')}"
 
-# DÜZELTME: IslemLog artık MaasBordrosu'nun içinde değil, dışarıda tek başına bir sınıf.
+
 class IslemLog(models.Model):
     """
     Sistemdeki kritik işlemlerin (Ekleme, Silme, Güncelleme) kayıt altına alındığı tablodur.
@@ -217,13 +222,12 @@ class IslemLog(models.Model):
     detay = models.TextField(verbose_name="İşlem Detayı")
     tarih = models.DateTimeField(auto_now_add=True, verbose_name="Tarih/Saat")
     
-    # Hangi personelle ilgili işlem yapıldı? (Opsiyonel)
     ilgili_personel = models.ForeignKey(Personel, on_delete=models.SET_NULL, null=True, blank=True, verbose_name="İlgili Personel")
 
     class Meta:
         verbose_name = "İşlem Logu"
         verbose_name_plural = "İşlem Logları (Audit)"
-        ordering = ['-tarih'] # En yeni en üstte
+        ordering = ['-tarih']
 
     def __str__(self):
         return f"{self.kullanici} - {self.islem_turu} - {self.tarih.strftime('%d.%m.%Y %H:%M')}"

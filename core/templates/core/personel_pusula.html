@@ -26,7 +26,13 @@
                 <div class="col-md-6">
                     <table class="table table-bordered">
                         <tr><th class="bg-light w-50">Maaş/Yevmiye</th><td>{{ personel.maas_tutari }} TL</td></tr>
-                        <tr><th class="bg-light">Çalışılan Gün</th><td>{{ calistigi_gun }} Gün</td></tr>
+                        <tr>
+                            <th class="bg-light w-50">Hakediş Gün Detayı</th>
+                            <td>
+                                <small>Fiili Çalışma: {{ fiili_gun }} Gün</small><br>
+                                <small>Haftalık İzin: {{ haftalik_izin_gun }} Gün</small>
+                            </td>
+                        </tr>
                         <tr><th class="bg-light">Mesai Saati</th><td>{{ toplam_mesai }} Saat</td></tr>
                     </table>
                 </div>
@@ -38,7 +44,7 @@
                 <div class="col-md-6">
                     <h5 class="text-success fw-bold border-bottom pb-2">➕ GELİRLER (Hakedişler)</h5>
                     <div class="d-flex justify-content-between mb-2">
-                        <span>Ana Maaş Hakedişi:</span>
+                        <span>Ana Maaş Hakedişi ({{ calistigi_gun }} Gün):</span>
                         <span class="fw-bold">{{ ana_hakedis|stringformat:".2f" }} TL</span>
                     </div>
                     <div class="d-flex justify-content-between mb-2">

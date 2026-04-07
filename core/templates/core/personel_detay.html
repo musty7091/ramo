@@ -150,12 +150,11 @@
                             <td class="text-muted small">{{ h.aciklama|default:"-" }}</td>
                             
                             <td class="text-end">
-                                <a href="{% url 'finansal_hareket_sil' h.id %}" 
-                                   class="btn btn-sm btn-outline-danger border-0" 
-                                   onclick="return confirm('Bu işlemi silmek istediğinize emin misiniz?');"
-                                   data-bs-toggle="tooltip" 
-                                   title="İşlemi Sil">
-                                    🗑️
+                                <a href="{% url 'finansal_hareket_duzenle' h.id %}" class="btn btn-sm btn-outline-primary">
+                                    <i class="fas fa-edit"></i> Düzenle
+                                </a>
+                                <a href="{% url 'finansal_hareket_sil' h.id %}" class="btn btn-sm btn-outline-danger" onclick="return confirm('Bu işlemi silmek istediğinize emin misiniz?')">
+                                    <i class="fas fa-trash"></i> Sil
                                 </a>
                             </td>
                         </tr>
