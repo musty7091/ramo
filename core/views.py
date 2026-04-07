@@ -16,6 +16,12 @@ import pandas as pd
 import io
 from core.services.maas_engine import maas_hesapla
 
+# --- TÜRKÇE AY İSİMLERİ ---
+TURKCE_AYLAR = [
+    "", "Ocak", "Şubat", "Mart", "Nisan", "Mayıs", "Haziran",
+    "Temmuz", "Ağustos", "Eylül", "Ekim", "Kasım", "Aralık"
+]
+
 # --- YARDIMCI FONKSİYONLAR ---
 
 @csrf_exempt
@@ -140,7 +146,7 @@ def _maas_verilerini_hesapla(yil, ay):
                 gunluk_ucret=gunluk_param,
                 geldigi_gun=calistigi_gun,
                 gelmedigi_gun=gelmedigi_gun,
-                izin_gun=haftalik_izin_gun, # <-- Burası kritik
+                izin_gun=haftalik_izin_gun,
                 mesai_saat=toplam_mesai,
                 saatlik_ucret=p.ozel_mesai_ucreti,
                 prim=toplam_prim
@@ -248,7 +254,7 @@ def personel_detay(request, personel_id):
         'finans_form': finans_form,
         'yil': yil,
         'ay': ay,
-        'ay_adi': calendar.month_name[ay]
+        'ay_adi': TURKCE_AYLAR[ay]
     })
 
 @login_required
@@ -261,7 +267,7 @@ def finansal_hareket_sil(request, islem_id):
         donem__year=islem.tarih.year, 
         donem__month=islem.tarih.month
     ).exists():
-        messages.error(request, f"⛔ HATA: {islem.tarih.strftime('%B %Y')} dönemi kapatıldığı için bu işlem silinemez!")
+        messages.error(request, f"⛔ HATA: {TURKCE_AYLAR[islem.tarih.month]} {islem.tarih.year} dönemi kapatıldığı için bu işlem silinemez!")
         return redirect('personel_detay', personel_id=personel.id)
     
     _log_kaydet(request, 'silme', 'Finansal Hareket', 
@@ -395,7 +401,7 @@ def toplu_puantaj(request, personel_id):
             puantaj.cikis_saati = cikis if cikis else None
             puantaj.save()
             
-        messages.success(request, f'{personel.ad} için {ay}/{yil} kayıtları güncellendi.')
+        messages.success(request, f'{personel.ad} için {TURKCE_AYLAR[ay]}/{yil} kayıtları güncellendi.')
         return redirect(f'/personel/{personel.id}/toplu-puantaj/?ay={ay}&yil={yil}')
 
     mevcut_kayitlar = {
@@ -420,7 +426,7 @@ def toplu_puantaj(request, personel_id):
         'gunler_listesi': gunler_listesi,
         'yil': yil,
         'ay': ay,
-        'ay_adi': calendar.month_name[ay]
+        'ay_adi': TURKCE_AYLAR[ay]
     })
 
 @login_required
@@ -441,7 +447,7 @@ def maas_raporu(request):
         'genel_toplam': genel_toplam_odenecek,
         'yil': yil,
         'ay': ay,
-        'ay_adi': calendar.month_name[ay],
+        'ay_adi': TURKCE_AYLAR[ay],
         'bordro_var_mi': bordro_var_mi
     })
 
@@ -539,9 +545,9 @@ def maas_bordrosu_olustur(request):
             updated_count += 1
 
     _log_kaydet(request, 'kritik', 'Bordro Kesinleştirme', 
-               f"{calendar.month_name[ay]} {yil} dönemi kapatıldı. ({created_count} yeni, {updated_count} güncellendi)")
+               f"{TURKCE_AYLAR[ay]} {yil} dönemi kapatıldı. ({created_count} yeni, {updated_count} güncellendi)")
 
-    messages.success(request, f"{calendar.month_name[ay]} {yil} dönemi için Bordro oluşturuldu. ({created_count} yeni, {updated_count} güncellendi)")
+    messages.success(request, f"{TURKCE_AYLAR[ay]} {yil} dönemi için Bordro oluşturuldu. ({created_count} yeni, {updated_count} güncellendi)")
     return redirect(f'/maas-raporu/?ay={ay}&yil={yil}')
 
 @login_required
@@ -748,7 +754,7 @@ def personel_pusula(request, personel_id):
         'personel': personel,
         'ay': ay,
         'yil': yil,
-        'ay_adi': calendar.month_name[ay],
+        'ay_adi': TURKCE_AYLAR[ay],
         'calistigi_gun': calistigi_gun,
         'fiili_gun': fiili_gun,
         'haftalik_izin_gun': haftalik_izin_gun if 'haftalik_izin_gun' in locals() else 0,
@@ -796,7 +802,7 @@ def giris_cikis_raporu(request):
         'kayitlar': kayitlar,
         'yil': yil,
         'ay': ay,
-        'ay_adi': calendar.month_name[ay],
+        'ay_adi': TURKCE_AYLAR[ay],
         'personeller': personeller,
         'secilen_personel_id': secilen_personel_id
     })

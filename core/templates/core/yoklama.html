@@ -90,12 +90,12 @@
 <div style="height: 50px;"></div>
 
 <script>
-    // 1. KUTU KİLİTLEME
     function toggleSaatler(selectElement) {
         const form = selectElement.closest('form');
         const inputs = form.querySelectorAll('.saat-input');
         
-        const aktif = (selectElement.value === 'geldi');
+        // Sadece 'geldi' veya 'haftalik_izin' ise saat girişine izin ver
+        const aktif = (selectElement.value === 'geldi' || selectElement.value === 'haftalik_izin');
 
         inputs.forEach(input => {
             input.disabled = !aktif;
@@ -104,7 +104,6 @@
         });
     }
 
-    // 2. OTOMATİK ':' KOYUCU
     function formatTimeInput(e) {
         let input = e.target;
         let value = input.value.replace(/\D/g, ''); 

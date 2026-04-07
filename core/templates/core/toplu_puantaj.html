@@ -46,11 +46,8 @@
                         <select name="durum_{{ item.tarih_str }}" class="form-select form-select-sm" onchange="toggleRow(this)">
                             <option value="" {% if not item.kayit %}selected{% endif %}>-- Seçiniz --</option>
                             <option value="geldi" {% if item.kayit.durum == 'geldi' %}selected{% endif %}>Geldi</option>
-                            <option value="hafta_tatili" {% if item.kayit.durum == 'hafta_tatili' %}selected{% endif %}>Hafta Tatili</option>
                             <option value="gelmedi" {% if item.kayit.durum == 'gelmedi' %}selected{% endif %}>Gelmedi</option>
-                            <option value="izinli" {% if item.kayit.durum == 'izinli' %}selected{% endif %}>İzinli</option>
-                            <option value="ucretsiz_izin" {% if item.kayit.durum == 'ucretsiz_izin' %}selected{% endif %}>Ücretsiz İzin</option>
-                            <option value="raporlu" {% if item.kayit.durum == 'raporlu' %}selected{% endif %}>Raporlu</option>
+                            <option value="haftalik_izin" {% if item.kayit.durum == 'haftalik_izin' %}selected{% endif %}>Haftalık İzin</option>
                         </select>
                     </td>
 
@@ -81,7 +78,7 @@
                                     {{ item.kayit.hesaplanan_mesai_saati }} Eksik
                                 {% else %}
                                     Tamam
-                                {% endif %}
+                                endif %}
                             </span>
                         {% else %}
                             <span class="badge bg-light text-muted border">Bekliyor</span>
@@ -107,7 +104,7 @@ function toggleRow(select) {
     const tr = select.closest('tr');
     const inputs = tr.querySelectorAll('input.saat-input');
     
-    const aktif = (select.value === 'geldi' || select.value === 'hafta_tatili');
+    const aktif = (select.value === 'geldi' || select.value === 'haftalik_izin');
     
     inputs.forEach(input => {
         input.disabled = !aktif;

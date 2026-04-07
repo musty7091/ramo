@@ -140,7 +140,6 @@ class Puantaj(models.Model):
             calisilan_sure = cikis - giris
             calisilan_saat = Decimal(calisilan_sure.total_seconds()) / Decimal(3600)
 
-            # DEĞİŞKEN İZİN SİSTEMİ DÜZENLEMESİ:
             # Eğer durum 'haftalik_izin' ise: Dinlenme günü olduğu için tüm saatler mesai sayılır.
             if self.durum == 'haftalik_izin':
                 fark_saat = calisilan_saat 
