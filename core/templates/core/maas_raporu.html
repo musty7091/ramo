@@ -1,0 +1,143 @@
+{% extends 'core/base.html' %}
+
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-4">
+    <div>
+        <h3 class="fw-bold text-primary m-0">💰 Maaş Bordrosu</h3>
+        {% if bordro_var_mi %}
+            <span class="badge bg-success mt-1">✅ Kesinleşmiş Bordro (Kilitli)</span>
+        {% else %}
+            <span class="badge bg-warning text-dark mt-1">⚠️ Taslak Görünüm (Canlı Hesaplama)</span>
+        {% endif %}
+    </div>
+    
+    <div class="text-end">
+        <small class="text-muted d-block">Toplam Ödenecek:</small>
+        <span class="h3 fw-bold text-success">{{ genel_toplam|stringformat:".2f" }} TL</span>
+    </div>
+</div>
+
+<div class="card p-3 mb-4 bg-light shadow-sm">
+    <div class="d-flex flex-wrap align-items-center justify-content-between gap-3">
+        
+        <form method="GET" class="d-flex align-items-center gap-2">
+            <label class="fw-bold text-nowrap">Dönem Seç:</label>
+            <input type="number" name="ay" class="form-control" value="{{ ay }}" min="1" max="12" style="width: 70px;">
+            <input type="number" name="yil" class="form-control" value="{{ yil }}" style="width: 100px;">
+            <button type="submit" class="btn btn-primary">Hesapla</button>
+        </form>
+
+        <div class="d-flex align-items-center gap-2">
+            <a href="{% url 'maas_raporu_indir' %}?ay={{ ay }}&yil={{ yil }}" class="btn btn-success fw-bold">
+                📊 Excel İndir
+            </a>
+
+            {% if not bordro_var_mi %}
+                <form action="{% url 'maas_bordrosu_olustur' %}" method="POST" onsubmit="return confirm('⚠️ DİKKAT: {{ ay }}/{{ yil }} dönemini kapatmak üzeresiniz.\n\nBu işlemden sonra personel maaşları değişse bile bu aydaki kayıtlar sabit kalacaktır.\nOnaylıyor musunuz?');">
+                    {% csrf_token %}
+                    <input type="hidden" name="ay" value="{{ ay }}">
+                    <input type="hidden" name="yil" value="{{ yil }}">
+                    <button type="submit" class="btn btn-danger fw-bold">
+                        🔒 Ayı Kapat / Kesinleştir
+                    </button>
+                </form>
+            {% else %}
+                <button class="btn btn-secondary fw-bold" disabled>
+                    🔒 Dönem Kapatıldı
+                </button>
+            {% endif %}
+        </div>
+    </div>
+</div>
+
+<div class="table-responsive shadow-sm border-0">
+    <table class="table table-striped table-hover align-middle border text-center mb-0">
+        <thead class="table-dark">
+            <tr>
+                <th class="text-start ps-3">Personel</th>
+                <th>Çalışma</th>
+                <th>Hakediş (Net)</th>
+                <th>Mesai (Saat)</th>
+                <th>Mesai (TL)</th>
+                <th class="text-primary">Primler</th>
+                <th class="text-danger">Kesintiler</th>
+                <th class="bg-success text-white">NET ÖDENECEK</th>
+                <th>İşlem</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for satir in rapor_listesi %}
+            <tr>
+                <td class="text-start ps-3 text-nowrap">
+                    <span class="fw-bold text-dark">{{ satir.personel.ad }} {{ satir.personel.soyad }}</span>
+                    <span class="text-muted small ms-1">- {{ satir.personel.get_calisma_tipi_display }}</span>
+                </td>
+
+                <td>
+                    <span class="fw-bold">{{ satir.calistigi_gun }} Gün</span>
+                    {% if satir.gelmedigi_gun > 0 %}
+                        <small class="text-danger ms-1">(-{{ satir.gelmedigi_gun }} gün)</small>
+                    {% endif %}
+                </td>
+
+                <td>{{ satir.ana_hakedis|stringformat:".2f" }} TL</td>
+
+                <td>
+                    {% if satir.toplam_mesai > 0 %}
+                        <span class="text-success fw-bold">+{{ satir.toplam_mesai }} Saat</span>
+                    {% elif satir.toplam_mesai < 0 %}
+                        <span class="text-danger fw-bold">{{ satir.toplam_mesai }} Saat</span>
+                    {% else %}
+                        <span class="text-muted">0 Saat</span>
+                    {% endif %}
+                </td>
+
+                <td>
+                    {% if satir.mesai_ucreti > 0 %}
+                        <span class="text-success fw-bold">+{{ satir.mesai_ucreti|stringformat:".2f" }} TL</span>
+                    {% elif satir.mesai_ucreti < 0 %}
+                        <span class="text-danger fw-bold">{{ satir.mesai_ucreti|stringformat:".2f" }} TL</span>
+                    {% else %}
+                        <span class="text-muted">0.00 TL</span>
+                    {% endif %}
+                </td>
+
+                <td class="text-primary fw-bold">
+                    +{{ satir.toplam_prim|stringformat:".2f" }} TL
+                </td>
+
+                <td class="text-danger fw-bold">
+                    -{{ satir.toplam_kesinti|stringformat:".2f" }} TL
+                </td>
+                
+                <td class="fw-bold fs-5 bg-light border-start border-end {% if satir.net_maas < 0 %}text-danger{% else %}text-success{% endif %}">
+                    {{ satir.net_maas|stringformat:".2f" }} TL
+                </td>
+                
+                <td>
+                    <a href="{% url 'personel_pusula' satir.personel.id %}?ay={{ ay }}&yil={{ yil }}" target="_blank" class="btn btn-outline-dark btn-sm">
+                        📄 Pusula
+                    </a>
+                </td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+</div>
+
+<div class="alert alert-info mt-3 shadow-sm border-0">
+    <div class="d-flex gap-2 align-items-center">
+        <span class="fs-4">ℹ️</span>
+        <div>
+            <strong>Bilgi:</strong> 
+            {% if bordro_var_mi %}
+                Bu dönem <strong>kesinleşmiştir.</strong> Personel maaşında yapılan değişiklikler bu raporu etkilemez.
+            {% else %}
+                Bu <strong>taslak</strong> görünümdür. Maaş değişiklikleri anlık olarak yansır. Ay sonunda <strong>"Ayı Kapat"</strong> butonuna basarak verileri sabitleyebilirsiniz.
+            {% endif %}
+        </div>
+    </div>
+</div>
+
+<div style="height: 50px;"></div>
+{% endblock %}
