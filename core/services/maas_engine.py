@@ -11,8 +11,8 @@ def maas_hesapla(
     ay,
     maas_tutari=None,
     gunluk_ucret=None,
-    geldi_gun=0,
-    gelmedi_gun=0,
+    geldigi_gun=0,
+    gelmedigi_gun=0,
     izin_gun=0,
     mesai_saat=0,
     saatlik_ucret=None,
@@ -25,8 +25,8 @@ def maas_hesapla(
     - yil, ay
     - maas_tutari (aylık maaş varsa)
     - gunluk_ucret (yevmiye sistemi varsa)
-    - geldi_gun
-    - gelmedi_gun
+    - geldigi_gun
+    - gelmedigi_gun
     - izin_gun
     - mesai_saat
     - saatlik_ucret
@@ -49,10 +49,10 @@ def maas_hesapla(
         raise ValueError("Maaş veya günlük ücret girilmeli")
 
     # 🔹 Ana hakediş (sadece çalışılan gün)
-    ana_hakedis = Decimal(geldi_gun) * gunluk
+    ana_hakedis = Decimal(geldigi_gun) * gunluk
 
     # 🔹 Devamsızlık kesinti
-    kesinti = Decimal(gelmedi_gun) * gunluk
+    kesinti = Decimal(gelmedigi_gun) * gunluk
 
     # 🔹 Mesai
     mesai_ucreti = Decimal("0.00")

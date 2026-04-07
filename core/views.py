@@ -1,4 +1,4 @@
-import os  # Bu satırı eklemeyi unutmamalıyız
+import os
 import git
 from django.shortcuts import render, redirect, get_object_or_404
 from django.contrib import messages
@@ -91,7 +91,7 @@ def _maas_verilerini_hesapla(yil, ay):
         return True, rapor_listesi
 
     else:
-        # --- CANLI HESAPLAMA (LIVE CALCULATION) ---
+        # --- CANLI HESAPLAMA (LIVE CALCULATION) MERKEZİ MOTOR İLE ---
         puantaj_query = Puantaj.objects.filter(tarih__year=yil, tarih__month=ay)
         hareket_query = FinansalHareket.objects.filter(tarih__year=yil, tarih__month=ay)
         taksit_query = TaksitliAvans.objects.filter(tamamlandi=False)
@@ -116,17 +116,6 @@ def _maas_verilerini_hesapla(yil, ay):
                     gelmedigi_gun += 1
                 toplam_mesai += pt.hesaplanan_mesai_saati or Decimal("0")
 
-            mesai_ucreti = toplam_mesai * p.ozel_mesai_ucreti
-
-            # Ana Hakediş
-            ana_hakedis = 0
-            if p.calisma_tipi == 'aylik':
-                gunluk_maliyet = p.maas_tutari / Decimal("30")
-                maas_kesintisi = gunluk_maliyet * gelmedigi_gun
-                ana_hakedis = p.maas_tutari - maas_kesintisi
-            else:
-                ana_hakedis = p.maas_tutari * calistigi_gun
-
             # Finansal Hareketler
             toplam_prim = Decimal("0")
             diger_kesintiler = Decimal("0")
@@ -139,16 +128,33 @@ def _maas_verilerini_hesapla(yil, ay):
             # Taksitler
             taksit_kesintisi = sum((t.aylik_kesinti for t in p.aktif_taksitler), Decimal("0"))
 
-            toplam_kesinti = diger_kesintiler + taksit_kesintisi
-            net_maas = ana_hakedis + mesai_ucreti + toplam_prim - toplam_kesinti
+            # --- YENİ: MERKEZİ MAAŞ MOTORUNU ÇAĞIRMA ---
+            maas_param = p.maas_tutari if p.calisma_tipi == 'aylik' else None
+            gunluk_param = p.maas_tutari if p.calisma_tipi == 'gunluk' else None
+
+            hesap = maas_hesapla(
+                yil=yil,
+                ay=ay,
+                maas_tutari=maas_param,
+                gunluk_ucret=gunluk_param,
+                geldigi_gun=calistigi_gun,
+                gelmedigi_gun=gelmedigi_gun,
+                mesai_saat=toplam_mesai,
+                saatlik_ucret=p.ozel_mesai_ucreti,
+                prim=toplam_prim
+            )
+
+            # Motorun ürettiği net maaştan, motorda olmayan avans ve taksit kesintilerini çıkarıyoruz
+            toplam_kesinti = diger_kesintiler + taksit_kesintisi + hesap['kesinti']
+            net_maas = hesap['net_maas'] - diger_kesintiler - taksit_kesintisi
 
             rapor_listesi.append({
                 'personel': p,
                 'calistigi_gun': calistigi_gun,
                 'gelmedigi_gun': gelmedigi_gun,
-                'ana_hakedis': ana_hakedis,
+                'ana_hakedis': hesap['ana_hakedis'],
                 'toplam_mesai': toplam_mesai,
-                'mesai_ucreti': mesai_ucreti,
+                'mesai_ucreti': hesap['mesai_ucreti'],
                 'toplam_prim': toplam_prim,
                 'toplam_kesinti': toplam_kesinti,
                 'net_maas': net_maas,
@@ -203,7 +209,6 @@ def personel_detay(request, personel_id):
         ay = bugun.month
 
     # 2. GÜVENLİK DUVARI: GEÇMİŞ DÖNEM KONTROLÜ
-    # Seçilen dönem geçmişse ve kullanıcı Süper Yönetici DEĞİLSE -> Bugüne zorla.
     secilen_tarih_baslangic = datetime(yil, ay, 1).date()
     mevcut_tarih_baslangic = datetime(bugun.year, bugun.month, 1).date()
 
@@ -219,9 +224,6 @@ def personel_detay(request, personel_id):
             if form.is_valid():
                 islem = form.save(commit=False)
                 islem.personel = personel
-                # İşlem tarihi modelde auto_now_add değilse formdan gelir, biz default olarak bugün atıyoruz modelde.
-                # Eğer kullanıcı spesifik bir tarihe eklemek isterse formda tarih alanı açılabilir.
-                # Şimdilik "İşlem yapıldığı anın tarihi" olarak kaydediliyor.
                 islem.save()
                 
                 # --- LOG EKLE ---
@@ -240,7 +242,6 @@ def personel_detay(request, personel_id):
         tarih__month=ay
     ).order_by('-tarih')
 
-    # Avanslar genelde uzun vadeli olduğu için hepsi görünebilir veya filtrelenebilir.
     avanslar = personel.taksitli_avanslar.all()
 
     return render(request, 'core/personel_detay.html', {
@@ -400,9 +401,7 @@ def maas_raporu(request):
         yil = bugun.year
         ay = bugun.month
 
-    # Tek merkezden verileri çek (Kayıtlı mı yoksa Canlı mı otomatik anlar)
     bordro_var_mi, rapor_listesi = _maas_verilerini_hesapla(yil, ay)
-    
     genel_toplam_odenecek = sum(item['net_maas'] for item in rapor_listesi)
 
     return render(request, 'core/maas_raporu.html', {
@@ -418,9 +417,7 @@ def maas_raporu(request):
 def maas_bordrosu_olustur(request):
     """
     Canlı hesaplanan verileri MaasBordrosu tablosuna sabitler (Snapshot alır).
-    SADECE SÜPER YÖNETİCİLER (is_superuser=True) YAPABİLİR.
     """
-    # --- GÜVENLİK KONTROLÜ ---
     if not request.user.is_superuser:
         messages.error(request, "Bu işlemi yapmak için 'Süper Yönetici' yetkisine sahip olmalısınız!")
         return redirect('maas_raporu')
@@ -435,7 +432,6 @@ def maas_bordrosu_olustur(request):
     except ValueError:
         return redirect('maas_raporu')
     
-    # Canlı hesaplama yaparak kaydet (Snapshot)
     puantaj_query = Puantaj.objects.filter(tarih__year=yil, tarih__month=ay)
     hareket_query = FinansalHareket.objects.filter(tarih__year=yil, tarih__month=ay)
     taksit_query = TaksitliAvans.objects.filter(tamamlandi=False)
@@ -451,7 +447,7 @@ def maas_bordrosu_olustur(request):
     updated_count = 0
     
     for p in personeller:
-        # --- HESAPLAMA (LIVE) ---
+        # --- HESAPLAMA (LIVE) MERKEZİ MOTOR İLE ---
         calistigi_gun = 0
         gelmedigi_gun = 0
         toplam_mesai = Decimal("0")
@@ -463,9 +459,6 @@ def maas_bordrosu_olustur(request):
                 gelmedigi_gun += 1
             toplam_mesai += pt.hesaplanan_mesai_saati or Decimal("0")
 
-        mesai_ucreti = toplam_mesai * p.ozel_mesai_ucreti
-        
-        # Finansal
         toplam_prim = Decimal("0")
         diger_kesintiler = Decimal("0")
         for h in p.aylik_hareketler:
@@ -475,17 +468,24 @@ def maas_bordrosu_olustur(request):
                 diger_kesintiler += h.tutar
         
         taksit_kesintisi = sum((t.aylik_kesinti for t in p.aktif_taksitler), Decimal("0"))
-        toplam_kesinti = diger_kesintiler + taksit_kesintisi
         
-        # Maaş
-        if p.calisma_tipi == 'aylik':
-            gunluk_maliyet = p.maas_tutari / Decimal("30")
-            maas_kesintisi = gunluk_maliyet * gelmedigi_gun
-            ana_hakedis = p.maas_tutari - maas_kesintisi
-        else:
-            ana_hakedis = p.maas_tutari * calistigi_gun
-            
-        net_maas = ana_hakedis + mesai_ucreti + toplam_prim - toplam_kesinti
+        maas_param = p.maas_tutari if p.calisma_tipi == 'aylik' else None
+        gunluk_param = p.maas_tutari if p.calisma_tipi == 'gunluk' else None
+
+        hesap = maas_hesapla(
+            yil=yil,
+            ay=ay,
+            maas_tutari=maas_param,
+            gunluk_ucret=gunluk_param,
+            geldigi_gun=calistigi_gun,
+            gelmedigi_gun=gelmedigi_gun,
+            mesai_saat=toplam_mesai,
+            saatlik_ucret=p.ozel_mesai_ucreti,
+            prim=toplam_prim
+        )
+
+        toplam_kesinti = diger_kesintiler + taksit_kesintisi + hesap['kesinti']
+        net_maas = hesap['net_maas'] - diger_kesintiler - taksit_kesintisi
         
         # --- KAYDETME (SNAPSHOT) ---
         obj, created = MaasBordrosu.objects.update_or_create(
@@ -496,7 +496,7 @@ def maas_bordrosu_olustur(request):
                 'calistigi_gun': calistigi_gun,
                 'gelmedigi_gun': gelmedigi_gun,
                 'mesai_saati': toplam_mesai,
-                'mesai_ucreti': mesai_ucreti,
+                'mesai_ucreti': hesap['mesai_ucreti'],
                 'toplam_prim': toplam_prim,
                 'toplam_kesinti': toplam_kesinti,
                 'net_odenecek': net_maas
@@ -524,7 +524,6 @@ def maas_raporu_indir(request):
         yil = bugun.year
         ay = bugun.month
 
-    # Helper'ı kullan (Bordro varsa onu getirir)
     _, rapor_listesi = _maas_verilerini_hesapla(yil, ay)
 
     data = []
@@ -629,7 +628,6 @@ def personel_pusula(request, personel_id):
         yil = bugun.year
         ay = bugun.month
 
-    # Pusula için de önce bordro kontrolü (Bordro varsa ondan oku, yoksa canlı hesapla)
     bordro = MaasBordrosu.objects.filter(personel=personel, donem__year=yil, donem__month=ay).first()
     
     if bordro:
@@ -649,15 +647,14 @@ def personel_pusula(request, personel_id):
         toplam_kesinti = bordro.toplam_kesinti
         net_maas = bordro.net_odenecek
         
-        # Detay listeler için yine hareket tablosuna bakıyoruz
         tum_hareketler = FinansalHareket.objects.filter(personel=personel, tarih__year=yil, tarih__month=ay).order_by('tarih')
         primler_listesi = tum_hareketler.filter(islem_tipi='prim')
         kesintiler_listesi = tum_hareketler.exclude(islem_tipi='prim')
         taksitler = TaksitliAvans.objects.filter(personel=personel, tamamlandi=False)
-        taksit_kesintisi = 0 # Toplama zaten dahil
+        taksit_kesintisi = 0
 
     else:
-        # --- CANLI HESAPLAMA ---
+        # --- CANLI HESAPLAMA MERKEZİ MOTOR İLE ---
         calistigi_gun = Puantaj.objects.filter(
             personel=personel,
             tarih__year=yil,
@@ -672,27 +669,36 @@ def personel_pusula(request, personel_id):
             durum='gelmedi'
         ).count()
         toplam_mesai = Puantaj.objects.filter(personel=personel, tarih__year=yil, tarih__month=ay).aggregate(Sum('hesaplanan_mesai_saati'))['hesaplanan_mesai_saati__sum'] or 0
-        mesai_ucreti = toplam_mesai * personel.ozel_mesai_ucreti
-
-        if personel.calisma_tipi == 'aylik':
-            gunluk_maliyet = personel.maas_tutari / Decimal("30")
-            maas_kesintisi = gunluk_maliyet * gelmedigi_gun
-            ana_hakedis = personel.maas_tutari - maas_kesintisi
-        else:
-            ana_hakedis = personel.maas_tutari * calistigi_gun
 
         tum_hareketler = FinansalHareket.objects.filter(personel=personel, tarih__year=yil, tarih__month=ay).order_by('tarih')
         primler_listesi = tum_hareketler.filter(islem_tipi='prim')
-        toplam_prim = primler_listesi.aggregate(Sum('tutar'))['tutar__sum'] or 0
+        toplam_prim = primler_listesi.aggregate(Sum('tutar'))['tutar__sum'] or Decimal("0")
         
         kesintiler_listesi = tum_hareketler.exclude(islem_tipi='prim')
-        diger_kesintiler = kesintiler_listesi.aggregate(Sum('tutar'))['tutar__sum'] or 0
+        diger_kesintiler = kesintiler_listesi.aggregate(Sum('tutar'))['tutar__sum'] or Decimal("0")
         
         taksitler = TaksitliAvans.objects.filter(personel=personel, tamamlandi=False)
-        taksit_kesintisi = taksitler.aggregate(Sum('aylik_kesinti'))['aylik_kesinti__sum'] or 0
+        taksit_kesintisi = taksitler.aggregate(Sum('aylik_kesinti'))['aylik_kesinti__sum'] or Decimal("0")
 
-        toplam_kesinti = diger_kesintiler + taksit_kesintisi
-        net_maas = ana_hakedis + mesai_ucreti + toplam_prim - toplam_kesinti
+        maas_param = personel.maas_tutari if personel.calisma_tipi == 'aylik' else None
+        gunluk_param = personel.maas_tutari if personel.calisma_tipi == 'gunluk' else None
+
+        hesap = maas_hesapla(
+            yil=yil,
+            ay=ay,
+            maas_tutari=maas_param,
+            gunluk_ucret=gunluk_param,
+            geldigi_gun=calistigi_gun,
+            gelmedigi_gun=gelmedigi_gun,
+            mesai_saat=toplam_mesai,
+            saatlik_ucret=personel.ozel_mesai_ucreti,
+            prim=toplam_prim
+        )
+
+        ana_hakedis = hesap['ana_hakedis']
+        mesai_ucreti = hesap['mesai_ucreti']
+        toplam_kesinti = diger_kesintiler + taksit_kesintisi + hesap['kesinti']
+        net_maas = hesap['net_maas'] - diger_kesintiler - taksit_kesintisi
 
     return render(request, 'core/personel_pusula.html', {
         'personel': personel,
